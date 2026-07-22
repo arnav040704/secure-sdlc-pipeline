@@ -1,0 +1,41 @@
+name: DevSecOps Secure SDLC Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  security-validation:
+    name: Continuous Security Testing
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Repository Code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    # 1. SECRET SCANNING: Scan git ecosystem history for leaked keys
+    - name: Run Trufflehog Secrets Scan
+      uses: trufflesecurity/trufflehog-main-action@main
+      continue-on-error: false
+      with:
+        base: ""
+        head: ${{ github.ref_name }}
+
+    # 2. SAST SCANNING: Analyze code logic for architectural risks
+    - name: Run Semgrep SAST Scan
+      run: |
+        python3 -m pip install semgrep
+        semgrep scan --config=auto --error
+
+    # 3. SCA DEPENDENCY SCANNING: Check third-party code libraries for flaws
+    - name: Run Snyk SCA Dependency Scan
+      uses: snyk/actions/node@master
+      continue-on-error: false
+      env:
+        SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+      with:
+        args: --severity-threshold=highnpm install
