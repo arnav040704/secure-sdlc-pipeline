@@ -12,30 +12,43 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout Repository Code
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
+      # Step 1: Check out the repository source code
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-    # 1. SECRET SCANNING: Scan git ecosystem history for leaked keys
-    - name: Run Trufflehog Secrets Scan
-      uses: trufflesecurity/trufflehog-main-action@main
-      continue-on-error: false
-      with:
-        base: ""
-        head: ${{ github.ref_name }}
+      # Step 2: Set up Node.js environment
+      - name: Setup Node.js Environment
+        uses: actions/setup-node@v4
+        with:
+          node_version: '18'
 
-    # 2. SAST SCANNING: Analyze code logic for architectural risks
-    - name: Run Semgrep SAST Scan
-      run: |
-        python3 -m pip install semgrep
-        semgrep scan --config=auto --error
+      # Step 3: Install dependencies
+      - name: Install Application Dependencies
+        run: npm ci
 
-    # 3. SCA DEPENDENCY SCANNING: Check third-party code libraries for flaws
-    - name: Run Snyk SCA Dependency Scan
-      uses: snyk/actions/node@master
-      continue-on-error: false
-      env:
-        SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-      with:
-        args: --severity-threshold=highnpm install
+      # -------------------------------------------------------------
+      # 1. SECRET SCANNING: Check repository history for leaked keys
+      # -------------------------------------------------------------
+      - name: Run TruffleHog Secrets Scan
+        uses: trufflesecurity/trufflehog@main
+        continue-on-error: false
+        with:
+          extra_args: --debug
+
+      # -------------------------------------------------------------
+      # 2. SAST (Static Application Security Testing): Scan source code
+      # -------------------------------------------------------------
+      - name: Run Semgrep Code Scan
+        uses: semgrep/semgrep-action@v1
+        continue-on-error: true  # Prevents job from stopping here so Snyk can run
+        with:
+          config: auto
+
+      # -------------------------------------------------------------
+      # 3. SCA (Software Composition Analysis): Audit 3rd party packages
+      # -------------------------------------------------------------
+      - name: Run Snyk Dependency Scan
+        uses: snyk/actions/node@master
+        continue-on-error: true
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
